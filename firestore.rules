@@ -1,0 +1,247 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidStringArray(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is string);
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+    function isValidCafeTable(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             data.zone in ['I', 'O', 'OS'] &&
+             data.status in ['vacant', 'occupied'] &&
+             data.paid is bool &&
+             data.guestNote is string && data.guestNote.size() <= 120 &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 200 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidOrderLineItem(data) {
+      return isValidId(data.tableId) &&
+             data.menuItemId is string && data.menuItemId.size() >= 1 && data.menuItemId.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.price is int && data.price >= 0 && data.price <= 100000 &&
+             data.qty is int && data.qty >= 1 && data.qty <= 100 &&
+             data.station in ['Barista', 'Kitchen'] &&
+             isValidStringArray(data.modifiers, 20) &&
+             data.status in ['pending', 'preparing', 'ready', 'served'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMenuCategory(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+             data.station in ['Barista', 'Kitchen'] &&
+             data.colorHex is string && data.colorHex.size() >= 4 && data.colorHex.size() <= 16 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMenuItem(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.price is int && data.price >= 0 && data.price <= 100000 &&
+             isValidId(data.categoryId) &&
+             data.note is string && data.note.size() <= 240 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStockItem(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.qty is string && data.qty.size() >= 1 && data.qty.size() <= 60 &&
+             data.lowStock is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSopItem(data) {
+      return data.type in ['Opening', 'Closing'] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 240 &&
+             data.completed is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCustomSher(data) {
+      return data.text is string && data.text.size() >= 2 && data.text.size() <= 600 &&
+             data.poet is string && data.poet.size() >= 1 && data.poet.size() <= 100 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPosMetaConfig(data) {
+      return data.upiSales is int && data.upiSales >= 0 && data.upiSales <= 100000000 &&
+             data.cashSales is int && data.cashSales >= 0 && data.cashSales <= 100000000 &&
+             data.billsCount is int && data.billsCount >= 0 && data.billsCount <= 1000000 &&
+             data.paperSize in ['80mm', '58mm'] &&
+             isValidStringArray(data.modifiers, 40) &&
+             data.seeded is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- USER-SCOPED CAFE GHAZAL COLLECTIONS ---
+    match /users/{userId} {
+
+      match /tables/{tableId} {
+        allow get: if isOwner(userId) && isValidId(tableId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(tableId) &&
+                         incoming().keys().hasAll(['name', 'zone', 'status', 'paid', 'guestNote', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'zone', 'status', 'paid', 'guestNote', 'sortOrder', 'createdAt', 'updatedAt']) &&
+                         isValidCafeTable(incoming());
+        allow update: if isOwner(userId) && isValidId(tableId) &&
+                         isValidCafeTable(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'zone', 'status', 'paid', 'guestNote', 'sortOrder', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(tableId);
+      }
+
+      match /orderItems/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(itemId) &&
+                         incoming().keys().hasAll(['tableId', 'menuItemId', 'name', 'price', 'qty', 'station', 'modifiers', 'status', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['tableId', 'menuItemId', 'name', 'price', 'qty', 'station', 'modifiers', 'status', 'createdAt', 'updatedAt']) &&
+                         isValidOrderLineItem(incoming());
+        allow update: if isOwner(userId) && isValidId(itemId) &&
+                         isValidOrderLineItem(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           // Action: Adjust quantity
+                           incoming().diff(existing()).affectedKeys().hasOnly(['qty', 'updatedAt']) ||
+                           // Action: Advance KDS status
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+                           // Action: Shift order item to another table
+                           incoming().diff(existing()).affectedKeys().hasOnly(['tableId', 'updatedAt'])
+                         );
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      match /categories/{categoryId} {
+        allow get: if isOwner(userId) && isValidId(categoryId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(categoryId) &&
+                         incoming().keys().hasAll(['name', 'station', 'colorHex', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'station', 'colorHex', 'createdAt', 'updatedAt']) &&
+                         isValidMenuCategory(incoming());
+        allow update: if isOwner(userId) && isValidId(categoryId) &&
+                         isValidMenuCategory(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'station', 'colorHex', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(categoryId);
+      }
+
+      match /menuItems/{menuItemId} {
+        allow get: if isOwner(userId) && isValidId(menuItemId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(menuItemId) &&
+                         incoming().keys().hasAll(['name', 'price', 'categoryId', 'note', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'price', 'categoryId', 'note', 'createdAt', 'updatedAt']) &&
+                         isValidMenuItem(incoming());
+        allow update: if isOwner(userId) && isValidId(menuItemId) &&
+                         isValidMenuItem(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'price', 'categoryId', 'note', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(menuItemId);
+      }
+
+      match /stockItems/{stockId} {
+        allow get: if isOwner(userId) && isValidId(stockId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(stockId) &&
+                         incoming().keys().hasAll(['name', 'qty', 'lowStock', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['name', 'qty', 'lowStock', 'createdAt', 'updatedAt']) &&
+                         isValidStockItem(incoming());
+        allow update: if isOwner(userId) && isValidId(stockId) &&
+                         isValidStockItem(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'qty', 'lowStock', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(stockId);
+      }
+
+      match /sops/{sopId} {
+        allow get: if isOwner(userId) && isValidId(sopId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(sopId) &&
+                         incoming().keys().hasAll(['type', 'text', 'completed', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['type', 'text', 'completed', 'createdAt', 'updatedAt']) &&
+                         isValidSopItem(incoming());
+        allow update: if isOwner(userId) && isValidId(sopId) &&
+                         isValidSopItem(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['type', 'text', 'completed', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(sopId);
+      }
+
+      match /shers/{sherId} {
+        allow get: if isOwner(userId) && isValidId(sherId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(sherId) &&
+                         incoming().keys().hasAll(['text', 'poet', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['text', 'poet', 'createdAt', 'updatedAt']) &&
+                         isValidCustomSher(incoming());
+        allow update: if isOwner(userId) && isValidId(sherId) &&
+                         isValidCustomSher(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['text', 'poet', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(sherId);
+      }
+
+      match /meta/{metaId} {
+        allow get: if isOwner(userId) && isValidId(metaId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(metaId) &&
+                         incoming().keys().hasAll(['upiSales', 'cashSales', 'billsCount', 'paperSize', 'modifiers', 'seeded', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['upiSales', 'cashSales', 'billsCount', 'paperSize', 'modifiers', 'seeded', 'createdAt', 'updatedAt']) &&
+                         isValidPosMetaConfig(incoming());
+        allow update: if isOwner(userId) && isValidId(metaId) &&
+                         isValidPosMetaConfig(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           // Action: Record bill revenue or reset daily ledger
+                           incoming().diff(existing()).affectedKeys().hasOnly(['upiSales', 'cashSales', 'billsCount', 'updatedAt']) ||
+                           // Action: Update thermal roll size
+                           incoming().diff(existing()).affectedKeys().hasOnly(['paperSize', 'updatedAt']) ||
+                           // Action: Update preset modifier tags
+                           incoming().diff(existing()).affectedKeys().hasOnly(['modifiers', 'updatedAt']) ||
+                           // Action: Mark seeded
+                           incoming().diff(existing()).affectedKeys().hasOnly(['seeded', 'updatedAt'])
+                         );
+        allow delete: if isOwner(userId) && isValidId(metaId);
+      }
+    }
+  }
+}

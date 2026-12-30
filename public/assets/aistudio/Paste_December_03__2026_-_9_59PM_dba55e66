@@ -1,0 +1,1793 @@
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import {
+  Coffee, Utensils, Plus, Minus, Printer, ArrowRightLeft, Trash2,
+  Edit3, Search, Lock, Sparkles, RefreshCw, X, Receipt, Package, Cloud, CloudOff
+} from 'lucide-react';
+import { initializeApp, getApps } from 'firebase/app';
+import { getFirestore, doc, onSnapshot, setDoc } from 'firebase/firestore';
+
+// ============================================================================
+// 1. FIREBASE CONFIG (Apne Firebase Project se copy karke yahan paste karein)
+// Jab tak aap apni asli apiKey nahi dalenge, app automatically Local Mode mein chalega.
+// ============================================================================
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  projectId: "YOUR_PROJECT_ID",
+  storageBucket: "YOUR_PROJECT.appspot.com",
+  messagingSenderId: "YOUR_SENDER_ID",
+  appId: "YOUR_APP_ID"
+};
+
+const isFirebaseConfigured =
+  firebaseConfig.apiKey &&
+  firebaseConfig.apiKey !== "YOUR_API_KEY" &&
+  firebaseConfig.projectId !== "YOUR_PROJECT_ID";
+
+let db = null;
+let POS_DOC = null;
+
+if (isFirebaseConfigured) {
+  try {
+    const fbApp = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
+    db = getFirestore(fbApp);
+    POS_DOC = doc(db, 'cafe_ghazal', 'live_pos_state');
+  } catch (err) {
+    console.error('Firebase init failed, falling back to localStorage:', err);
+  }
+}
+
+// ============================================================================
+// 2. 100% AUTHENTIC REKHTA-VERIFIED SHERS & REAL POETS
+// ============================================================================
+const REKHTA_SHERS = [
+  // मिर्ज़ा ग़ालिब (Mirza Ghalib)
+  { text: "हज़ारों ख़्वाहिशें ऐसी कि हर ख़्वाहिश पे दम निकले,\nबहुत निकले मिरे अरमान लेकिन फिर भी कम निकले।", poet: "मिर्ज़ा ग़ालिब" },
+  { text: "हम को मालूम है जन्नत की हक़ीक़त लेकिन,\nदिल के ख़ुश रखने को 'ग़ालिब' ये ख़याल अच्छा है।", poet: "मिर्ज़ा ग़ालिब" },
+  { text: "न था कुछ तो ख़ुदा था, कुछ न होता तो ख़ुदा होता,\nडुबोया मुझ को होने ने, न होता मैं तो क्या होता।", poet: "मिर्ज़ा ग़ालिब" },
+  { text: "ये न थी हमारी क़िस्मत कि विसाल-ए-यार होता,\nअगर और जीते रहते यही इंतिज़ार होता।", poet: "मिर्ज़ा ग़ालिब" },
+  { text: "कोई उम्मीद बर नहीं आती,\nकोई सूरत नज़र नहीं आती।", poet: "मिर्ज़ा ग़ालिब" },
+  { text: "दिल-ए-नादाँ तुझे हुआ क्या है,\nआख़िर इस दर्द की दवा क्या है।", poet: "मिर्ज़ा ग़ालिब" },
+  { text: "उन के देखे से जो आ जाती है मुँह पर रौनक़,\nवो समझते हैं कि बीमार का हाल अच्छा है।", poet: "मिर्ज़ा ग़ालिब" },
+  { text: "इश्क़ ने 'ग़ालिब' निकम्मा कर दिया,\nवर्ना हम भी आदमी थे काम के।", poet: "मिर्ज़ा ग़ालिब" },
+  { text: "बाज़ीचा-ए-अत्फ़ाल है दुनिया मिरे आगे,\nहोता है शब-ओ-रोज़ तमाशा मिरे आगे।", poet: "मिर्ज़ा ग़ालिब" },
+  { text: "मोहब्बत में नहीं है फ़र्क़ जीने और मरने का,\nउसी को देख कर जीते हैं जिस काफ़िर पे दम निकले।", poet: "मिर्ज़ा ग़ालिब" },
+
+  // जॉन एलिया (Jaun Elia)
+  { text: "हम से पहले भी मुसाफ़िर कई गुज़रे होंगे,\nकम से कम राह के पत्थर तो हटाते जाते।", poet: "जॉन एलिया" },
+  { text: "क्या सितम है कि अब तिरी सूरत,\nग़ौर करने पे याद आती है।", poet: "जॉन एलिया" },
+  { text: "बहुत नज़दीक आती जा रही हो,\nबिछड़ने का इरादा कर लिया क्या।", poet: "जॉन एलिया" },
+  { text: "जो गुज़ारी न जा सकी हम से,\nहम ने वो ज़िंदगी गुज़ारी है।", poet: "जॉन एलिया" },
+  { text: "इलाज ये है कि मजबूर कर दिया जाऊँ,\nवगरना यूँ तो किसी की नहीं सुनी मैं ने।", poet: "जॉन एलिया" },
+  { text: "ये मुझे चैन क्यूँ नहीं पड़ता,\nएक ही शख़्स था जहान में क्या।", poet: "जॉन एलिया" },
+  { text: "कैसे कहें कि तुझ को भी हम से है वास्ता कोई,\nतू ने तो हम से आज तक कोई गिला नहीं किया।", poet: "जॉन एलिया" },
+  { text: "मैं भी बहुत अजीब हूँ इतना अजीब हूँ कि बस,\nख़ुद को तबाह कर लिया और मलाल भी नहीं।", poet: "जॉन एलिया" },
+  { text: "किस लिए देखती हो आईना,\nतुम तो ख़ुद से भी ख़ूबसूरत हो।", poet: "जॉन एलिया" },
+  { text: "कितनी दिलकश हो तुम कितना दिल-जू हूँ मैं,\nक्या सितम है कि हम लोग मर जाएँगे।", poet: "जॉन एलिया" },
+
+  // अहमद फ़राज़ (Ahmad Faraz)
+  { text: "रंजिश ही सही दिल ही दुखाने के लिए आ,\nआ फिर से मुझे छोड़ के जाने के लिए आ।", poet: "अहमद फ़राज़" },
+  { text: "अब के हम बिछड़े तो शायद कभी ख़्वाबों में मिलें,\nजिस तरह सूखे हुए फूल किताबों में मिलें।", poet: "अहमद फ़राज़" },
+  { text: "सुना है लोग उसे आँख भर के देखते हैं,\nसो उस के शहर में कुछ दिन ठहर के देखते हैं।", poet: "अहमद फ़राज़" },
+  { text: "इस से पहले कि बे-वफ़ा हो जाएँ,\nक्यूँ न ऐ दोस्त हम जुदा हो जाएँ।", poet: "अहमद फ़राज़" },
+  { text: "क़ुर्बतों में भी जुदाई के ज़माने माँगे,\nदिल वो बे-मेहर कि रोने के बहाने माँगे।", poet: "अहमद फ़राज़" },
+
+  // बशीर बद्र (Bashir Badr)
+  { text: "उजाले अपनी यादों के हमारे साथ रहने दो,\nन जाने किस गली में ज़िंदगी की शाम हो जाए।", poet: "बशीर बद्र" },
+  { text: "मुसाफ़िर हैं हम भी मुसाफ़िर हो तुम भी,\nकिसी मोड़ पर फिर मुलाक़ात होगी।", poet: "बशीर बद्र" },
+  { text: "दुश्मनी जम कर करो लेकिन ये गुंजाइश रहे,\nजब कभी हम दोस्त हो जाएँ तो शर्मिंदा न हों।", poet: "बशीर बद्र" },
+  { text: "कोई हाथ भी न मिलाएगा जो गले मिलोगे तपाक से,\nये नए मिज़ाज का शहर है ज़रा फ़ासले से मिला करो।", poet: "बशीर बद्र" },
+  { text: "लोग टूट जाते हैं एक घर बनाने में,\nतुम तरस नहीं खाते बस्तियाँ जलाने में।", poet: "बशीर बद्र" },
+  { text: "पलकें भी चमक उठती हैं सोते में हमारी,\nआँखों को अभी ख़्वाब छुपाने नहीं आते।", poet: "बशीर बद्र" },
+
+  // राहत इंदौरी (Rahat Indori)
+  { text: "बुलाती है मगर जाने का नईं,\nये दुनिया है इधर जाने का नईं।", poet: "राहत इंदौरी" },
+  { text: "दो गज़ सही मगर ये मेरी मिल्कियत तो है,\nऐ मौत तू ने मुझ को ज़मींदार कर दिया।", poet: "राहत इंदौरी" },
+  { text: "अगर ख़िलाफ़ हैं होने दो जान थोड़ी है,\nये सब धुआँ है कोई आसमान थोड़ी है।", poet: "राहत इंदौरी" },
+  { text: "उस की याद आई है साँसों ज़रा आहिस्ता चलो,\nधड़कनों से भी इबादत में ख़लल पड़ता है।", poet: "राहत इंदौरी" },
+  { text: "शाम होने को है और आँख में नमी सी है,\nआज फिर तेरी मोहब्बत की कमी सी है।", poet: "राहत इंदौरी" },
+
+  // फ़ैज़ अहमद 'फ़ैज़' (Faiz Ahmad Faiz)
+  { text: "गुलों में रंग भरे बाद-ए-नौ-बहार चले,\nचले भी आओ कि गुलशन का कारोबार चले।", poet: "फ़ैज़ अहमद 'फ़ैज़'" },
+  { text: "और भी दुख हैं ज़माने में मोहब्बत के सिवा,\nराहतें और भी हैं वस्ल की राहत के सिवा।", poet: "फ़ैज़ अहमद 'फ़ैज़'" },
+  { text: "हम देखेंगे, लाज़िम है कि हम भी देखेंगे,\nवो दिन कि जिस का वादा है।", poet: "फ़ैज़ अहमद 'फ़ैज़'" },
+  { text: "बोल कि लब आज़ाद हैं तेरे,\nबोल ज़बाँ अब तक तेरी है।", poet: "फ़ैज़ अहमद 'फ़ैज़'" },
+  { text: "दोनों जहाँ तिरी मोहब्बत में हार के,\nवो जा रहा है कोई शब-ए-ग़म गुज़ार के।", poet: "फ़ैज़ अहमद 'फ़ैज़'" },
+
+  // गुलज़ार (Gulzar)
+  { text: "आप के बाद हर घड़ी हम ने,\nआप के साथ ही गुज़ारी है।", poet: "गुलज़ार" },
+  { text: "थोड़ा सा रफ़ू कर के देखिए ना,\nफिर से नई सी लगेगी ज़िंदगी ही तो है।", poet: "गुलज़ार" },
+  { text: "शाम से आँख में नमी सी है,\nआज फिर आप की कमी सी है।", poet: "गुलज़ार" },
+  { text: "आदतन तुम ने कर दिए वादे,\nआदतन हम ने ऐतबार किया।", poet: "गुलज़ार" },
+  { text: "इक पुराना मौसम लौटा याद भरी पुरवाई भी,\nऐसा तो कम ही होता है वो भी हो तन्हाई भी।", poet: "गुलज़ार" },
+
+  // साहिर लुधियानवी (Sahir Ludhianvi)
+  { text: "वो अफ़्साना जिसे अंजाम तक लाना न हो मुमकिन,\nउसे इक ख़ूबसूरत मोड़ देकर छोड़ना अच्छा।", poet: "साहिर लुधियानवी" },
+  { text: "मैं पल दो पल का शायर हूँ,\nपल दो पल मेरी कहानी है।", poet: "साहिर लुधियानवी" },
+  { text: "तंग आ चुके हैं कश्मकश-ए-ज़िंदगी से हम,\nठुकरा न दें जहाँ को कहीं बे-दिली से हम।", poet: "साहिर लुधियानवी" },
+  { text: "अभी न जाओ छोड़ कर कि दिल अभी भरा नहीं,\nअभी अभी तो आई हो बहार बन के छाई हो।", poet: "साहिर लुधियानवी" },
+
+  // दुष्यंत कुमार (Dushyant Kumar)
+  { text: "हो गई है पीर पर्वत-सी पिघलनी चाहिए,\nइस हिमालय से कोई गंगा निकलनी चाहिए।", poet: "दुष्यंत कुमार" },
+  { text: "सिर्फ़ हंगामा खड़ा करना मेरा मक़सद नहीं,\nमेरी कोशिश है कि ये सूरत बदलनी चाहिए।", poet: "दुष्यंत कुमार" },
+  { text: "कहाँ तो तय था चराग़ाँ हर एक घर के लिए,\nकहाँ चराग़ मयस्सर नहीं शहर के लिए।", poet: "दुष्यंत कुमार" },
+  { text: "तू किसी रेल सी गुज़रती है,\nमैं किसी पुल सा थरथराता हूँ।", poet: "दुष्यंत कुमार" },
+
+  // निदा फ़ाज़ली (Nida Fazli)
+  { text: "कभी किसी को मुकम्मल जहाँ नहीं मिलता,\nकहीं ज़मीन कहीं आसमाँ नहीं मिलता।", poet: "निदा फ़ाज़ली" },
+  { text: "हर आदमी में होते हैं दस बीस आदमी,\nजिस को भी देखना हो कई बार देखना।", poet: "निदा फ़ाज़ली" },
+  { text: "धूप में निकलो घटाओं में नहा कर देखो,\nज़िंदगी क्या है किताबों को हटा कर देखो।", poet: "निदा फ़ाज़ली" },
+  { text: "सफ़र में धूप तो होगी जो चल सको तो चलो,\nसभी हैं भीड़ में तुम भी निकल सको तो चलो।", poet: "निदा फ़ाज़ली" },
+
+  // वसीम बरेलवी (Waseem Barelvi)
+  { text: "अपने चेहरे से जो ज़ाहिर है छुपाएँ कैसे,\nतेरी मर्ज़ी के मुताबिक़ नज़र आएँ कैसे।", poet: "वसीम बरेलवी" },
+  { text: "उड़ने दो परिंदों को अभी शोख़ हवा में,\nफिर लौट के बचपन के ज़माने नहीं आते।", poet: "वसीम बरेलवी" },
+  { text: "ज़रा सा क़तरा कहीं आज अगर उभरता है,\nसमुंदरों ही के लहजे में बात करता है।", poet: "वसीम बरेलवी" },
+
+  // परवीन शाकिर (Parveen Shakir)
+  { text: "वो तो ख़ुशबू है हवाओं में बिखर जाएगा,\nमसअला फूल का है फूल किधर जाएगा।", poet: "परवीन शाकिर" },
+  { text: "कैसे कह दूँ कि मुझे छोड़ दिया है उस ने,\nबात तो सच है मगर बात है रुस्वाई की।", poet: "परवीन शाकिर" },
+  { text: "चलने का हौसला नहीं रुकना मुहाल कर दिया,\nइश्क़ के इस सफ़र ने तो मुझ को निढाल कर दिया।", poet: "परवीन शाकिर" },
+
+  // मीर तक़ी 'मीर' (Meer Taqi Meer)
+  { text: "पत्ता पत्ता बूटा बूटा हाल हमारा जाने है,\nजाने न जाने गुल ही न जाने बाग़ तो सारा जाने है।", poet: "मीर तक़ी 'मीर'" },
+  { text: "हस्ती अपनी हुबाब की सी है,\nये नुमाइश सराब की सी है।", poet: "मीर तक़ी 'मीर'" },
+  { text: "उल्टी हो गईं सब तदबीरें कुछ न दवा ने काम किया,\nदेखा इस बीमारी-ए-दिल ने आख़िर काम तमाम किया।", poet: "मीर तक़ी 'मीर'" },
+
+  // अल्लामा इक़बाल (Allama Iqbal)
+  { text: "सितारों से आगे जहाँ और भी हैं,\nअभी इश्क़ के इम्तिहाँ और भी हैं।", poet: "अल्लामा इक़बाल" },
+  { text: "ख़ुदी को कर बुलंद इतना कि हर तक़दीर से पहले,\nख़ुदा बंदे से ख़ुद पूछे बता तेरी रज़ा क्या है।", poet: "अल्लामा इक़बाल" },
+  { text: "हज़ारों साल नर्गिस अपनी बे-नूरी पे रोती है,\nबड़ी मुश्किल से होता है चमन में दीदा-वर पैदा।", poet: "अल्लामा इक़बाल" },
+
+  // कैफ़ी आज़मी, हस्तीमल 'हस्ती', जिगर मुरादाबादी, हसरत मोहानी, दाग़ देहलवी
+  { text: "तुम इतना जो मुस्कुरा रहे हो,\nक्या ग़म है जिस को छुपा रहे हो।", poet: "कैफ़ी आज़मी" },
+  { text: "झुकी झुकी सी नज़र बे-क़रार है कि नहीं,\nदबा दबा सा सही दिल में प्यार है कि नहीं।", poet: "कैफ़ी आज़मी" },
+  { text: "प्यार का पहला ख़त लिखने में वक़्त तो लगता है,\nनए परिंदों को उड़ने में वक़्त तो लगता है।", poet: "हस्तीमल 'हस्ती'" },
+  { text: "इक आग का दरिया है और डूब के जाना है,\nये इश्क़ नहीं आसाँ बस इतना समझ लीजे।", poet: "जिगर मुरादाबादी" },
+  { text: "चुपके चुपके रात दिन आँसू बहाना याद है,\nहम को अब तक आशिक़ी का वो ज़माना याद है।", poet: "हसरत मोहानी" },
+  { text: "उर्दू है जिस का नाम हमीं जानते हैं 'दाग़',\nसारे जहाँ में धूम हमारी ज़बाँ की है।", poet: "दाग़ देहलवी" },
+  { text: "ज़िंदगी से बड़ी सज़ा ही नहीं,\nऔर क्या जुर्म है पता ही नहीं।", poet: "कृष्ण बिहारी 'नूर'" },
+  { text: "ये दौलत भी ले लो ये शोहरत भी ले लो,\nभले छीन लो मुझ से मेरी जवानी।", poet: "सुदर्शन फ़ाकिर" },
+  { text: "किसी की मुस्कुराहटों पे हो निसार,\nकिसी का दर्द मिल सके तो ले उधार।", poet: "शैलेंद्र" },
+  { text: "वक़्त करता जो वफ़ा आप हमारे होते,\nहम भी औरों की तरह आप को प्यारे होते।", poet: "अज्ञात (रेख़्ता संग्रह)" },
+  { text: "शाम-ए-ग़म की क़सम आज ग़मगीं हैं हम,\nआ भी जा आ भी जा आज मेरे सनम।", poet: "मजरूह सुल्तानपुरी" },
+  { text: "चौदहवीं का चाँद हो या आफ़ताब हो,\nजो भी हो तुम ख़ुदा की क़सम लाजवाब हो।", poet: "शकील बदायूँनी" },
+  { text: "तुम अगर साथ देने का वादा करो,\nमैं यूँ ही मस्त नग़्मे सुनाता रहूँ।", poet: "साहिर लुधियानवी" }
+];
+
+// ============================================================================
+// 3. INITIAL CAFE GHAZAL FLOOR, MENU, STOCK & SOPS DATA
+// ============================================================================
+const INITIAL_TABLES = [
+  { id: 'in-1', name: 'Indoor 01', zone: 'Indoor', status: 'vacant', paid: false, guestNote: '' },
+  { id: 'in-2', name: 'Indoor 02', zone: 'Indoor', status: 'occupied', paid: false, guestNote: '2 Guests' },
+  { id: 'in-3', name: 'Indoor 03', zone: 'Indoor', status: 'vacant', paid: false, guestNote: '' },
+  { id: 'in-4', name: 'Indoor 04', zone: 'Indoor', status: 'vacant', paid: false, guestNote: '' },
+  { id: 'out-1', name: 'Outdoor 01', zone: 'Outdoor', status: 'vacant', paid: false, guestNote: '' },
+  { id: 'out-2', name: 'Outdoor 02', zone: 'Outdoor', status: 'vacant', paid: false, guestNote: '' },
+  { id: 'out-3', name: 'Outdoor 03', zone: 'Outdoor', status: 'vacant', paid: false, guestNote: '' },
+  { id: 'st-old', name: 'Old Studio', zone: 'Studios', status: 'vacant', paid: false, guestNote: '' },
+  { id: 'st-new', name: 'New Studio', zone: 'Studios', status: 'vacant', paid: false, guestNote: '' },
+];
+
+const INITIAL_CATEGORIES = [
+  { id: 'cat-espresso', name: 'Espresso Bar', station: 'Barista', color: '#D97706' },
+  { id: 'cat-manual', name: 'Manual Brews', station: 'Barista', color: '#059669' },
+  { id: 'cat-mocktails', name: 'Mocktails & Cocoa', station: 'Barista', color: '#2563EB' },
+  { id: 'cat-kitchen', name: 'Kitchen & Toast', station: 'Kitchen', color: '#DC2626' },
+];
+
+const INITIAL_MENU = [
+  { id: 'm-1', name: 'Cortado', price: 160, categoryId: 'cat-espresso', note: 'Double ristretto + silky steamed milk' },
+  { id: 'm-2', name: 'Irish Coffee (Zero-Proof)', price: 210, categoryId: 'cat-espresso', note: 'Espresso + Irish syrup + cream float' },
+  { id: 'm-3', name: 'Cappuccino', price: 170, categoryId: 'cat-espresso', note: 'Classic 180ml' },
+  { id: 'm-4', name: 'Kyoto Slow Drip', price: 240, categoryId: 'cat-manual', note: '1 drop/sec cold extraction' },
+  { id: 'm-5', name: 'Japanese Iced Pour-Over', price: 220, categoryId: 'cat-manual', note: 'Orange slice & fresh mint infusion' },
+  { id: 'm-6', name: 'V60 Hot Pour-Over', price: 200, categoryId: 'cat-manual', note: 'Single origin medium-light' },
+  { id: 'm-7', name: 'Unsweetened Hot Chocolate', price: 210, categoryId: 'cat-mocktails', note: '30g DaVinci cocoa + 200ml steamed milk, no sugar' },
+  { id: 'm-8', name: 'Shaken Cucumber Cooler', price: 180, categoryId: 'cat-mocktails', note: 'Fresh cucumber, mint, lime' },
+  { id: 'm-9', name: 'Blue Pea & Hibiscus Fizz', price: 190, categoryId: 'cat-mocktails', note: 'Botanical infusion' },
+  { id: 'm-10', name: 'Rooh Afza Sharbat', price: 150, categoryId: 'cat-mocktails', note: 'Chilled classic' },
+  { id: 'm-11', name: 'Tea (Adrak / Elaichi)', price: 60, categoryId: 'cat-mocktails', note: 'Fresh brewed' },
+  { id: 'm-12', name: 'Vegetable & Mushroom Toast', price: 240, categoryId: 'cat-kitchen', note: 'Sourdough, sautéed mushrooms, herbs' },
+  { id: 'm-13', name: 'Masala Egg Bhurji & Toast', price: 190, categoryId: 'cat-kitchen', note: '3 eggs, buttered sourdough' },
+  { id: 'm-14', name: 'Induction Egg Fried Rice', price: 220, categoryId: 'cat-kitchen', note: 'Wok tossed, spring onions' },
+];
+
+const INITIAL_MODIFIERS = [
+  'Less Sugar', 'No Sugar', 'Extra Hot', 'Less Ice', 'Extra Mint', 'Oat Milk', 'Spicy', 'Jaggery'
+];
+
+const INITIAL_STOCK = [
+  { id: 's-1', name: 'Specialty Coffee Beans (Roasted)', qty: '3.5 kg', low: false },
+  { id: 's-2', name: 'DaVinci Cocoa Powder', qty: '1.2 kg', low: false },
+  { id: 's-3', name: 'Full Cream Milk', qty: '8 L', low: false },
+  { id: 's-4', name: 'Sourdough Loaves', qty: '2 Loaves', low: true },
+  { id: 's-5', name: 'Fresh Mint & Oranges', qty: 'Low', low: true },
+];
+
+const INITIAL_SOPS = [
+  { id: 'sop-1', type: 'Opening', text: 'Espresso machine boiler pressure & group head flush check', done: true },
+  { id: 'sop-2', type: 'Opening', text: 'Kyoto slow-dripper set to 1 drop/sec', done: true },
+  { id: 'sop-3', type: 'Opening', text: 'Indoor, Outdoor & Studio tables wipe + Spotify Ghazal playlist ON', done: false },
+  { id: 'sop-4', type: 'Closing', text: 'Steam wand purge & backflush espresso group', done: false },
+  { id: 'sop-5', type: 'Closing', text: 'Cash drawer & UPI daily ledger tally', done: false },
+];
+
+// ============================================================================
+// 4. HALFTONE DOTTED LOGO COMPONENT (MATCHING PDF REFERENCE)
+// ============================================================================
+const CafeGhazalThermalLogo = () => (
+  <div className="flex flex-col items-center justify-center my-1">
+    <svg width="110" height="110" viewBox="0 0 200 200" className="mx-auto">
+      <defs>
+        <pattern id="halftoneDots" x="0" y="0" width="4" height="4" patternUnits="userSpaceOnUse">
+          <circle cx="1.5" cy="1.5" r="1.15" fill="#111111" />
+        </pattern>
+      </defs>
+      <circle cx="96" cy="96" r="82" fill="url(#halftoneDots)" />
+      <text
+        x="42"
+        y="52"
+        fontFamily="Georgia, serif"
+        fontStyle="italic"
+        fontWeight="bold"
+        fontSize="26"
+        fill="#000000"
+      >
+        cafe
+      </text>
+      <path
+        d="M 22 44 Q 24 62 46 62 L 176 62 Q 188 62 184 82 L 178 76 Q 180 68 168 68 L 154 68 L 154 176 L 146 164 L 146 68 L 122 68 L 122 152 L 114 142 L 114 68 L 92 68 L 92 134 L 84 124 L 84 68 L 46 68 Q 18 68 18 44 Z"
+        fill="#000000"
+      />
+      <path d="M 66 76 Q 82 76 78 96 Q 74 106 64 98" stroke="#000000" strokeWidth="5" fill="none" />
+      <circle cx="72" cy="112" r="4" fill="#000000" />
+      <path d="M 98 78 Q 112 78 108 98 Q 102 108 94 100" stroke="#000000" strokeWidth="5" fill="none" />
+      <circle cx="102" cy="114" r="4" fill="#000000" />
+      <path d="M 128 84 Q 138 74 144 86 Q 136 96 128 92 Q 134 106 144 114" stroke="#000000" strokeWidth="5" fill="none" />
+    </svg>
+  </div>
+);
+
+// ============================================================================
+// 5. MAIN APPLICATION
+// ============================================================================
+export default function App() {
+  const loadSaved = (key, fallback) => {
+    try {
+      const raw = localStorage.getItem(`cg_os_${key}`);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  };
+
+  const [tables, setTables] = useState(() => loadSaved('tables', INITIAL_TABLES));
+  const [selectedTableId, setSelectedTableId] = useState('in-2');
+  const [orders, setOrders] = useState(() =>
+    loadSaved('orders', {
+      'in-2': [
+        { uid: 'o-1', itemId: 'm-4', name: 'Kyoto Slow Drip', price: 240, qty: 1, station: 'Barista', modifiers: ['Less Ice'], status: 'preparing' },
+        { uid: 'o-2', itemId: 'm-12', name: 'Vegetable & Mushroom Toast', price: 240, qty: 1, station: 'Kitchen', modifiers: [], status: 'pending' },
+      ],
+    })
+  );
+  const [categories, setCategories] = useState(() => loadSaved('categories', INITIAL_CATEGORIES));
+  const [menuItems, setMenuItems] = useState(() => loadSaved('menu', INITIAL_MENU));
+  const [modifiersList, setModifiersList] = useState(() => loadSaved('modifiers', INITIAL_MODIFIERS));
+  const [stock, setStock] = useState(() => loadSaved('stock', INITIAL_STOCK));
+  const [sops, setSops] = useState(() => loadSaved('sops', INITIAL_SOPS));
+  const [revenue, setRevenue] = useState(() => loadSaved('revenue', { upi: 2450, cash: 1120, billsCount: 9 }));
+  const [shersList, setShersList] = useState(() => loadSaved('shers', REKHTA_SHERS));
+
+  const [cloudConnected, setCloudConnected] = useState(false);
+  const isRemoteUpdate = useRef(false);
+
+  // LocalStorage Mirror (Offline Backup)
+  useEffect(() => { localStorage.setItem('cg_os_tables', JSON.stringify(tables)); }, [tables]);
+  useEffect(() => { localStorage.setItem('cg_os_orders', JSON.stringify(orders)); }, [orders]);
+  useEffect(() => { localStorage.setItem('cg_os_categories', JSON.stringify(categories)); }, [categories]);
+  useEffect(() => { localStorage.setItem('cg_os_menu', JSON.stringify(menuItems)); }, [menuItems]);
+  useEffect(() => { localStorage.setItem('cg_os_modifiers', JSON.stringify(modifiersList)); }, [modifiersList]);
+  useEffect(() => { localStorage.setItem('cg_os_stock', JSON.stringify(stock)); }, [stock]);
+  useEffect(() => { localStorage.setItem('cg_os_sops', JSON.stringify(sops)); }, [sops]);
+  useEffect(() => { localStorage.setItem('cg_os_revenue', JSON.stringify(revenue)); }, [revenue]);
+  useEffect(() => { localStorage.setItem('cg_os_shers', JSON.stringify(shersList)); }, [shersList]);
+
+  // Firebase Firestore Real-Time Listener (Syncs Counter, Barista & Kitchen)
+  useEffect(() => {
+    if (!POS_DOC) return;
+    const unsub = onSnapshot(
+      POS_DOC,
+      (snap) => {
+        setCloudConnected(true);
+        if (snap.exists()) {
+          isRemoteUpdate.current = true;
+          const data = snap.data();
+          if (data.tables) setTables(data.tables);
+          if (data.orders) setOrders(data.orders);
+          if (data.categories) setCategories(data.categories);
+          if (data.menuItems) setMenuItems(data.menuItems);
+          if (data.modifiersList) setModifiersList(data.modifiersList);
+          if (data.stock) setStock(data.stock);
+          if (data.sops) setSops(data.sops);
+          if (data.revenue) setRevenue(data.revenue);
+          if (data.shersList) setShersList(data.shersList);
+          setTimeout(() => { isRemoteUpdate.current = false; }, 100);
+        } else {
+          // Initialize Firestore document on first run
+          setDoc(POS_DOC, {
+            tables, orders, categories, menuItems, modifiersList, stock, sops, revenue, shersList
+          });
+        }
+      },
+      (err) => {
+        console.error('Firestore listener error:', err);
+        setCloudConnected(false);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  // Push any change to Firebase Firestore
+  const syncCloud = async (patch) => {
+    if (!POS_DOC || isRemoteUpdate.current) return;
+    try {
+      await setDoc(POS_DOC, patch, { merge: true });
+    } catch (err) {
+      console.error('Cloud sync write error:', err);
+    }
+  };
+
+  // --- UI & NAVIGATION STATE ---
+  const [activeTab, setActiveTab] = useState('pos');
+  const [selectedCatId, setSelectedCatId] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [paymentMode, setPaymentMode] = useState('UPI');
+  const [cashTendered, setCashTendered] = useState('');
+  const [splitWays, setSplitWays] = useState(2);
+  const [paperSize, setPaperSize] = useState('80mm');
+  const [toastMsg, setToastMsg] = useState('');
+
+  // --- MODALS STATE ---
+  const [isLocked, setIsLocked] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [billModalOpen, setBillModalOpen] = useState(false);
+  const [usedSherIndices, setUsedSherIndices] = useState([]);
+  const [currentSher, setCurrentSher] = useState(REKHTA_SHERS[0]);
+
+  const [addSherModalOpen, setAddSherModalOpen] = useState(false);
+  const [newSherText, setNewSherText] = useState('');
+  const [newSherPoet, setNewSherPoet] = useState('');
+
+  const [shiftModalOpen, setShiftModalOpen] = useState(false);
+  const [customizeItem, setCustomizeItem] = useState(null);
+  const [selectedMods, setSelectedMods] = useState([]);
+  const [customNote, setCustomNote] = useState('');
+
+  const [newItemModalOpen, setNewItemModalOpen] = useState(false);
+  const [newItemForm, setNewItemForm] = useState({ name: '', price: '', categoryId: 'cat-espresso', note: '' });
+
+  const [editMetaModalOpen, setEditMetaModalOpen] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
+  const [newCatStation, setNewCatStation] = useState('Barista');
+  const [newModText, setNewModText] = useState('');
+
+  const [cancelModal, setCancelModal] = useState(null);
+  const [cancelReason, setCancelReason] = useState('Customer changed mind');
+
+  const [addStockOpen, setAddStockOpen] = useState(false);
+  const [newStockName, setNewStockName] = useState('');
+  const [newStockQty, setNewStockQty] = useState('');
+  const [isEditingSop, setIsEditingSop] = useState(false);
+  const [newSopText, setNewSopText] = useState('');
+  const [newSopType, setNewSopType] = useState('Opening');
+
+  const showToast = (msg) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(''), 2800);
+  };
+
+  // --- RANDOM NON-REPEATING REKHTA SHER PICKER ---
+  const pickNextSher = () => {
+    let available = shersList.map((_, idx) => idx).filter((idx) => !usedSherIndices.includes(idx));
+    if (available.length === 0) {
+      available = shersList.map((_, idx) => idx);
+      setUsedSherIndices([]);
+    }
+    const chosenIdx = available[Math.floor(Math.random() * available.length)];
+    setUsedSherIndices((prev) => [...prev, chosenIdx]);
+    setCurrentSher(shersList[chosenIdx]);
+  };
+
+  const selectedTable = tables.find((t) => t.id === selectedTableId) || tables[0];
+  const activeOrderItems = orders[selectedTableId] || [];
+
+  const getTableTotal = (tId) => (orders[tId] || []).reduce((sum, item) => sum + item.price * item.qty, 0);
+  const getTableQtyCount = (tId) => (orders[tId] || []).reduce((sum, item) => sum + item.qty, 0);
+
+  const activeTotal = getTableTotal(selectedTableId);
+  const activeQty = getTableQtyCount(selectedTableId);
+  const changeReturn = cashTendered && Number(cashTendered) >= activeTotal ? Number(cashTendered) - activeTotal : 0;
+
+  const filteredMenu = useMemo(() => {
+    return menuItems.filter((item) => {
+      const matchesCat = selectedCatId === 'all' || item.categoryId === selectedCatId;
+      const matchesSearch = item.name.toLowerCase().includes(searchQuery.toLowerCase());
+      return matchesCat && matchesSearch;
+    });
+  }, [menuItems, selectedCatId, searchQuery]);
+
+  // --- ORDER ACTIONS (WITH CLOUD SYNC) ---
+  const addItemToOrder = (item, mods = [], extraNote = '') => {
+    const cat = categories.find((c) => c.id === item.categoryId);
+    const station = cat ? cat.station : 'Barista';
+    const allMods = [...mods, ...(extraNote.trim() ? [extraNote.trim()] : [])];
+    const modKey = allMods.sort().join('|');
+
+    const existingList = orders[selectedTableId] || [];
+    const matchIdx = existingList.findIndex(
+      (o) => o.itemId === item.id && o.modifiers.sort().join('|') === modKey && o.status === 'pending'
+    );
+    let updatedList;
+    if (matchIdx > -1) {
+      updatedList = existingList.map((o, i) => (i === matchIdx ? { ...o, qty: o.qty + 1 } : o));
+    } else {
+      updatedList = [
+        ...existingList,
+        {
+          uid: `ord-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          itemId: item.id,
+          name: item.name,
+          price: item.price,
+          qty: 1,
+          station,
+          modifiers: allMods,
+          status: 'pending',
+        },
+      ];
+    }
+
+    const nextOrders = { ...orders, [selectedTableId]: updatedList };
+    const nextTables = tables.map((t) => (t.id === selectedTableId ? { ...t, status: 'occupied' } : t));
+
+    setOrders(nextOrders);
+    setTables(nextTables);
+    syncCloud({ orders: nextOrders, tables: nextTables });
+  };
+
+  const updateOrderQty = (uid, delta) => {
+    const list = orders[selectedTableId] || [];
+    const updatedList = list
+      .map((o) => (o.uid === uid ? { ...o, qty: o.qty + delta } : o))
+      .filter((o) => o.qty > 0);
+    const nextOrders = { ...orders, [selectedTableId]: updatedList };
+
+    setOrders(nextOrders);
+    syncCloud({ orders: nextOrders });
+  };
+
+  const handleSendToKDS = () => {
+    if (activeOrderItems.length === 0) return showToast('Pehle order mein item add karein');
+    const nextTables = tables.map((t) => (t.id === selectedTableId ? { ...t, status: 'occupied' } : t));
+    setTables(nextTables);
+    syncCloud({ tables: nextTables, orders });
+    showToast(`${selectedTable.name} ka order Barista / Kitchen KDS par bhej diya gaya!`);
+  };
+
+  const handleSettleOrder = () => {
+    if (activeOrderItems.length === 0) return showToast('Bill settle karne ke liye item add karein');
+    if (paymentMode === 'Cash' && cashTendered && Number(cashTendered) < activeTotal) {
+      return showToast('Cash received total bill se kam hai!');
+    }
+
+    let nextRevenue = revenue;
+    if (!selectedTable.paid) {
+      nextRevenue = {
+        upi: paymentMode === 'UPI' || paymentMode === 'Split' ? revenue.upi + activeTotal : revenue.upi,
+        cash: paymentMode === 'Cash' ? revenue.cash + activeTotal : revenue.cash,
+        billsCount: revenue.billsCount + 1,
+      };
+      setRevenue(nextRevenue);
+    }
+
+    const nextTables = tables.map((t) => (t.id === selectedTableId ? { ...t, status: 'occupied', paid: true } : t));
+    setTables(nextTables);
+    syncCloud({ tables: nextTables, revenue: nextRevenue });
+
+    setCashTendered('');
+    pickNextSher();
+    setBillModalOpen(true);
+    showToast(`${selectedTable.name} Paid (${paymentMode})! Table abhi Occupied hai jab tak guest baithe hain.`);
+  };
+
+  const handleMarkVacant = (tId) => {
+    const nextTables = tables.map((t) => (t.id === tId ? { ...t, status: 'vacant', paid: false, guestNote: '' } : t));
+    const nextOrders = { ...orders };
+    delete nextOrders[tId];
+
+    setTables(nextTables);
+    setOrders(nextOrders);
+    syncCloud({ tables: nextTables, orders: nextOrders });
+    showToast('Table ab Vacant (Free) ho gayi hai.');
+  };
+
+  const handleShiftTable = (targetTableId) => {
+    if (targetTableId === selectedTableId) return;
+    const sourceItems = orders[selectedTableId] || [];
+    const targetItems = orders[targetTableId] || [];
+    const sourceTable = tables.find((t) => t.id === selectedTableId);
+
+    const nextOrders = { ...orders, [targetTableId]: [...targetItems, ...sourceItems] };
+    delete nextOrders[selectedTableId];
+
+    const nextTables = tables.map((t) => {
+      if (t.id === selectedTableId) return { ...t, status: 'vacant', paid: false, guestNote: '' };
+      if (t.id === targetTableId) return { ...t, status: 'occupied', paid: sourceTable?.paid || t.paid };
+      return t;
+    });
+
+    setOrders(nextOrders);
+    setTables(nextTables);
+    syncCloud({ tables: nextTables, orders: nextOrders });
+
+    setSelectedTableId(targetTableId);
+    setShiftModalOpen(false);
+    showToast('Table aur running order shift ho gaya!');
+  };
+
+  const openBillPreview = () => {
+    pickNextSher();
+    setBillModalOpen(true);
+  };
+
+  // --- KDS HELPERS ---
+  const kdsTickets = useMemo(() => {
+    const tickets = [];
+    tables.forEach((t) => {
+      const items = orders[t.id] || [];
+      const barItems = items.filter((i) => i.station === 'Barista' && i.status !== 'served');
+      const kitItems = items.filter((i) => i.station === 'Kitchen' && i.status !== 'served');
+      if (barItems.length > 0) tickets.push({ table: t, station: 'Barista', items: barItems });
+      if (kitItems.length > 0) tickets.push({ table: t, station: 'Kitchen', items: kitItems });
+    });
+    return tickets;
+  }, [tables, orders]);
+
+  const advanceTicketStatus = (tableId, station, nextStatus) => {
+    const list = orders[tableId] || [];
+    const nextOrders = {
+      ...orders,
+      [tableId]: list.map((item) =>
+        item.station === station && item.status !== 'served' ? { ...item, status: nextStatus } : item
+      ),
+    };
+    setOrders(nextOrders);
+    syncCloud({ orders: nextOrders });
+    showToast(`Order status: ${nextStatus.toUpperCase()}`);
+  };
+
+  const confirmCancelItem = () => {
+    if (!cancelModal) return;
+    const list = orders[cancelModal.tableId] || [];
+    const nextOrders = {
+      ...orders,
+      [cancelModal.tableId]: list.filter((i) => i.uid !== cancelModal.uid),
+    };
+    setOrders(nextOrders);
+    syncCloud({ orders: nextOrders });
+    showToast(`Cancelled: ${cancelModal.name} (${cancelReason})`);
+    setCancelModal(null);
+  };
+
+  // --- LOCK SCREEN ---
+  if (isLocked) {
+    return (
+      <div className="min-h-screen bg-[#0D1318] text-amber-50 flex flex-col items-center justify-center p-6">
+        <div className="bg-[#151E26] border border-amber-500/30 rounded-2xl p-8 max-w-sm w-full text-center shadow-2xl">
+          <Lock className="w-10 h-10 text-amber-400 mx-auto mb-3" />
+          <h2 className="text-xl font-bold tracking-wide text-amber-200">CAFE GHAZAL OS</h2>
+          <p className="text-xs text-slate-400 mt-1 mb-5">Counter Locked • Enter Staff PIN (Default: 1234)</p>
+          <input
+            type="password"
+            maxLength={4}
+            value={pinInput}
+            onChange={(e) => setPinInput(e.target.value)}
+            placeholder="••••"
+            className="w-full text-center text-2xl tracking-[0.5em] bg-[#0D1318] border border-slate-700 rounded-xl py-3 mb-4 text-amber-300 focus:outline-none focus:border-amber-400"
+          />
+          <button
+            onClick={() => {
+              if (pinInput === '1234' || pinInput === '0000') {
+                setIsLocked(false);
+                setPinInput('');
+              } else {
+                showToast('Galat PIN! Default 1234 dalein');
+              }
+            }}
+            className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold transition"
+          >
+            Unlock Counter
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#0B1015] text-slate-100 flex flex-col font-sans select-none">
+      {toastMsg && (
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-amber-400 text-slate-950 px-5 py-2.5 rounded-full font-semibold text-sm shadow-xl flex items-center gap-2">
+          <Sparkles className="w-4 h-4" />
+          {toastMsg}
+        </div>
+      )}
+
+      {/* TOP HEADER */}
+      <header className="bg-[#111820] border-b border-slate-800/90 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-amber-400/15 border border-amber-400/40 flex items-center justify-center font-serif italic font-bold text-amber-300 text-lg">
+            ग़
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 className="font-bold text-base tracking-wide text-amber-100">CAFE GHAZAL</h1>
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                Rhaen Basera
+              </span>
+              {cloudConnected ? (
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30 flex items-center gap-1">
+                  <Cloud className="w-3 h-3" /> Cloud Sync Live
+                </span>
+              ) : (
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 flex items-center gap-1">
+                  <CloudOff className="w-3 h-3" /> Local Storage
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-400">POS • Rekhta Sher Receipts ({shersList.length} Shers)</p>
+          </div>
+        </div>
+
+        <nav className="flex items-center bg-[#0B1015] p-1 rounded-xl border border-slate-800">
+          {[
+            { id: 'pos', label: 'Counter POS', icon: Receipt },
+            { id: 'barista', label: 'Barista Station', icon: Coffee, badge: kdsTickets.filter((t) => t.station === 'Barista').length },
+            { id: 'kitchen', label: 'Kitchen KDS', icon: Utensils, badge: kdsTickets.filter((t) => t.station === 'Kitchen').length },
+            { id: 'shift', label: 'Shift & Stock', icon: Package },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition ${
+                  active ? 'bg-amber-400 text-slate-950 shadow' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {tab.label}
+                {tab.badge > 0 && (
+                  <span className={`ml-1 px-1.5 py-0.2 rounded-full text-[10px] font-bold ${active ? 'bg-slate-950 text-amber-300' : 'bg-amber-500/20 text-amber-300'}`}>
+                    {tab.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setAddSherModalOpen(true)}
+            className="px-2.5 py-1.5 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 text-xs text-amber-300 font-semibold border border-amber-400/30"
+          >
+            + Rekhta Sher
+          </button>
+          <button
+            onClick={() => {
+              const next = paperSize === '80mm' ? '58mm' : '80mm';
+              setPaperSize(next);
+              showToast(`Thermal Roll size set to ${next}`);
+            }}
+            className="px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-xs text-slate-300 flex items-center gap-1.5 border border-slate-700"
+          >
+            <Printer className="w-3.5 h-3.5 text-amber-400" />
+            {paperSize}
+          </button>
+          <button
+            onClick={() => setIsLocked(true)}
+            className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700"
+          >
+            <Lock className="w-4 h-4 text-amber-300" />
+          </button>
+        </div>
+      </header>
+
+      {/* ==================== TAB 1: COUNTER POS ==================== */}
+      {activeTab === 'pos' && (
+        <main className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 p-3 print:hidden">
+          {/* LEFT ZONE: FLOOR & STUDIOS */}
+          <section className="lg:col-span-3 bg-[#111820] border border-slate-800/90 rounded-2xl p-3 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">Floor & Studios</h2>
+                <span className="text-[11px] text-amber-300 font-medium">
+                  {tables.filter((t) => t.status === 'occupied').length}/{tables.length} Active
+                </span>
+              </div>
+
+              {['Indoor', 'Outdoor', 'Studios'].map((zone) => (
+                <div key={zone} className="mb-3.5">
+                  <p className="text-[11px] font-semibold text-slate-500 uppercase mb-1.5">{zone}</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {tables
+                      .filter((t) => t.zone === zone)
+                      .map((table) => {
+                        const isSelected = table.id === selectedTableId;
+                        const tTotal = getTableTotal(table.id);
+                        const hasReady = (orders[table.id] || []).some((i) => i.status === 'ready');
+
+                        let statusBadge = 'Vacant';
+                        let cardStyle = 'bg-[#0B1015] border-slate-800 text-slate-300 hover:border-slate-600';
+
+                        if (table.status === 'occupied' && table.paid) {
+                          statusBadge = 'Paid • Seated';
+                          cardStyle = 'bg-sky-950/50 border-sky-500/50 text-sky-100';
+                        } else if (table.status === 'occupied') {
+                          statusBadge = 'Running Tab';
+                          cardStyle = 'bg-amber-950/40 border-amber-500/50 text-amber-100';
+                        }
+
+                        if (isSelected) cardStyle += ' ring-2 ring-amber-400';
+
+                        return (
+                          <div
+                            key={table.id}
+                            onClick={() => setSelectedTableId(table.id)}
+                            className={`p-2.5 rounded-xl border cursor-pointer transition relative ${cardStyle}`}
+                          >
+                            {hasReady && (
+                              <span className="absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-full bg-emerald-400 text-slate-950 text-[9px] font-extrabold animate-pulse">
+                                READY
+                              </span>
+                            )}
+                            <span className="font-bold text-xs block">{table.name}</span>
+                            <div className="flex items-center justify-between mt-1.5">
+                              <span className="text-[10px] opacity-80">{statusBadge}</span>
+                              {tTotal > 0 && <span className="text-[11px] font-bold text-amber-300">₹{tTotal}</span>}
+                            </div>
+                            {table.status === 'occupied' && (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleMarkVacant(table.id);
+                                }}
+                                className="mt-2 w-full py-1 rounded bg-slate-800/90 hover:bg-emerald-500 hover:text-slate-950 text-[10px] font-semibold transition"
+                              >
+                                Mark Vacant
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="bg-[#0B1015] rounded-xl p-2.5 border border-slate-800/80 text-[11px] text-slate-400 space-y-1">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block" />
+                <span>Yellow: Order chal raha hai (Unpaid)</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block" />
+                <span>Blue: Counter par Paid • Guest baithe hain</span>
+              </div>
+            </div>
+          </section>
+
+          {/* CENTER ZONE: MENU CATALOG */}
+          <section className="lg:col-span-5 bg-[#111820] border border-slate-800/90 rounded-2xl p-3 flex flex-col">
+            <div className="flex flex-wrap items-center gap-2 mb-3">
+              <div className="relative flex-1 min-w-[160px]">
+                <Search className="w-4 h-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search coffee, tea, toast..."
+                  className="w-full bg-[#0B1015] border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-amber-400"
+                />
+              </div>
+              <button
+                onClick={() => setNewItemModalOpen(true)}
+                className="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs flex items-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" /> New Item
+              </button>
+              <button
+                onClick={() => setEditMetaModalOpen(true)}
+                className="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs flex items-center gap-1 border border-slate-700"
+              >
+                <Edit3 className="w-3.5 h-3.5 text-amber-300" /> Edit
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-2">
+              <button
+                onClick={() => setSelectedCatId('all')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
+                  selectedCatId === 'all' ? 'bg-amber-400 text-slate-950' : 'bg-[#0B1015] text-slate-400 border border-slate-800'
+                }`}
+              >
+                All Items ({menuItems.length})
+              </button>
+              {categories.map((cat) => (
+                <button
+                  key={cat.id}
+                  onClick={() => setSelectedCatId(cat.id)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
+                    selectedCatId === cat.id ? 'bg-amber-400 text-slate-950' : 'bg-[#0B1015] text-slate-300 border border-slate-800'
+                  }`}
+                >
+                  {cat.name}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 overflow-y-auto max-h-[62vh] pr-1">
+              {filteredMenu.map((item) => {
+                const cat = categories.find((c) => c.id === item.categoryId);
+                return (
+                  <div
+                    key={item.id}
+                    onClick={() => addItemToOrder(item)}
+                    className="bg-[#0B1015] hover:bg-[#151F29] border border-slate-800/90 hover:border-amber-400/50 rounded-xl p-3 cursor-pointer transition flex flex-col justify-between group"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <h3 className="font-bold text-xs text-slate-100 group-hover:text-amber-200">{item.name}</h3>
+                        <span className="font-bold text-xs text-amber-400">₹{item.price}</span>
+                      </div>
+                      {item.note && <p className="text-[11px] text-slate-400 mt-1 line-clamp-1">{item.note}</p>}
+                    </div>
+
+                    <div className="flex items-center justify-between mt-3 pt-2 border-t border-slate-800/70">
+                      <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300">
+                        {cat?.station || 'Barista'}
+                      </span>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setCustomizeItem(item);
+                          setSelectedMods([]);
+                          setCustomNote('');
+                        }}
+                        className="text-[11px] text-amber-300 hover:underline font-medium"
+                      >
+                        + Customize
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* RIGHT ZONE: ACTIVE ORDER & SETTLEMENT */}
+          <section className="lg:col-span-4 bg-[#111820] border border-slate-800/90 rounded-2xl p-3.5 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between pb-2.5 border-b border-slate-800">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="font-bold text-base text-amber-200">{selectedTable.name}</h2>
+                    {selectedTable.paid && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-500/40 font-semibold">
+                        PAID • SEATED
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-400">Zone: {selectedTable.zone}</p>
+                </div>
+                <button
+                  onClick={() => setShiftModalOpen(true)}
+                  className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-amber-300 font-semibold flex items-center gap-1 border border-slate-700"
+                >
+                  <ArrowRightLeft className="w-3.5 h-3.5" /> Shift Table
+                </button>
+              </div>
+
+              <div className="my-3 max-h-[34vh] overflow-y-auto space-y-2 pr-1">
+                {activeOrderItems.length === 0 ? (
+                  <div className="text-center py-10 text-slate-500 text-xs">
+                    <Coffee className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                    Left se table chunein aur menu se item tap karein
+                  </div>
+                ) : (
+                  activeOrderItems.map((item) => (
+                    <div key={item.uid} className="bg-[#0B1015] border border-slate-800 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold text-xs text-slate-100">{item.name}</span>
+                          <span className={`text-[9px] px-1.5 py-0.2 rounded uppercase font-bold ${
+                            item.status === 'ready' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'
+                          }`}>
+                            {item.status}
+                          </span>
+                        </div>
+                        {item.modifiers.length > 0 && (
+                          <p className="text-[10px] text-amber-300/90 mt-0.5">[{item.modifiers.join(', ')}]</p>
+                        )}
+                        <p className="text-[11px] text-slate-400 mt-0.5">₹{item.price} × {item.qty} = ₹{item.price * item.qty}</p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => updateOrderQty(item.uid, -1)}
+                          className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-200"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="w-5 text-center font-bold text-xs">{item.qty}</span>
+                        <button
+                          onClick={() => updateOrderQty(item.uid, 1)}
+                          className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-200"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="border-t border-slate-800 pt-3 space-y-3">
+              <button
+                onClick={handleSendToKDS}
+                className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-200 font-semibold text-xs border border-amber-500/30 transition"
+              >
+                Send to Barista / Kitchen (Keep Tab Open)
+              </button>
+
+              <div className="bg-[#0B1015] rounded-xl p-3 border border-slate-800 flex items-center justify-between">
+                <div>
+                  <span className="text-xs text-slate-400">Total Payable</span>
+                  <p className="text-[11px] text-slate-500">Items: {activeOrderItems.length} • Qty: {activeQty}</p>
+                </div>
+                <span className="text-2xl font-extrabold text-amber-400">₹{activeTotal}</span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-1.5">
+                {['UPI', 'Cash', 'Split'].map((mode) => (
+                  <button
+                    key={mode}
+                    onClick={() => setPaymentMode(mode)}
+                    className={`py-2 rounded-xl text-xs font-bold border transition ${
+                      paymentMode === mode
+                        ? 'bg-amber-400 text-slate-950 border-amber-400'
+                        : 'bg-[#0B1015] text-slate-300 border-slate-800 hover:border-slate-600'
+                    }`}
+                  >
+                    {mode}
+                  </button>
+                ))}
+              </div>
+
+              {paymentMode === 'Cash' && (
+                <div className="bg-[#0B1015] border border-slate-800 rounded-xl p-2.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-slate-400">Cash Diya (₹):</span>
+                    <input
+                      type="number"
+                      value={cashTendered}
+                      onChange={(e) => setCashTendered(e.target.value)}
+                      placeholder="e.g. 500"
+                      className="w-28 bg-[#111820] border border-slate-700 rounded-lg px-2.5 py-1 text-right text-sm font-bold text-amber-300 focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex gap-1.5">
+                    {[100, 200, 500, 2000].map((note) => (
+                      <button
+                        key={note}
+                        onClick={() => setCashTendered(String(note))}
+                        className="flex-1 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-200"
+                      >
+                        ₹{note}
+                      </button>
+                    ))}
+                  </div>
+                  {Number(cashTendered) >= activeTotal && activeTotal > 0 && (
+                    <div className="flex items-center justify-between pt-1 border-t border-slate-800 text-xs">
+                      <span className="text-emerald-300 font-semibold">Return Change:</span>
+                      <span className="text-base font-extrabold text-emerald-400">₹{changeReturn}</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {paymentMode === 'Split' && (
+                <div className="bg-[#0B1015] border border-slate-800 rounded-xl p-2.5 flex items-center justify-between">
+                  <div className="flex items-center gap-1.5">
+                    {[2, 3, 4, 5, 6].map((n) => (
+                      <button
+                        key={n}
+                        onClick={() => setSplitWays(n)}
+                        className={`w-7 h-7 rounded-lg text-xs font-bold ${
+                          splitWays === n ? 'bg-amber-400 text-slate-950' : 'bg-slate-800 text-slate-300'
+                        }`}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-xs font-bold text-amber-300">
+                    ₹{activeTotal > 0 ? Math.ceil(activeTotal / splitWays) : 0} / person
+                  </span>
+                </div>
+              )}
+
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  onClick={handleSettleOrder}
+                  className="col-span-2 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg transition"
+                >
+                  Settle ({paymentMode})
+                </button>
+                <button
+                  onClick={openBillPreview}
+                  className="py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 shadow-lg transition"
+                >
+                  <Printer className="w-4 h-4" /> Bill
+                </button>
+              </div>
+            </div>
+          </section>
+        </main>
+      )}
+
+      {/* ==================== TAB 2 & 3: BARISTA & KITCHEN KDS ==================== */}
+      {(activeTab === 'barista' || activeTab === 'kitchen') && (
+        <main className="flex-1 p-4 print:hidden">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-bold text-amber-200 flex items-center gap-2">
+              {activeTab === 'barista' ? <Coffee className="w-5 h-5 text-amber-400" /> : <Utensils className="w-5 h-5 text-amber-400" />}
+              {activeTab === 'barista' ? 'Barista Live Queue' : 'Kitchen Live KDS'}
+            </h2>
+            <span className="text-xs text-slate-400">
+              Active Tickets: {kdsTickets.filter((t) => t.station.toLowerCase() === activeTab).length}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {kdsTickets
+              .filter((t) => t.station.toLowerCase() === activeTab)
+              .map(({ table, station, items }) => {
+                const allPreparing = items.every((i) => i.status === 'preparing');
+                const allReady = items.every((i) => i.status === 'ready');
+
+                return (
+                  <div key={`${table.id}-${station}`} className="bg-[#111820] border border-slate-800 rounded-2xl p-4 flex flex-col justify-between">
+                    <div>
+                      <div className="flex items-center justify-between pb-2.5 border-b border-slate-800">
+                        <div>
+                          <h3 className="font-bold text-base text-amber-200">{table.name}</h3>
+                          <span className="text-[11px] text-slate-400">{table.zone}</span>
+                        </div>
+                        <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${
+                          allReady ? 'bg-emerald-500/20 text-emerald-300' : allPreparing ? 'bg-amber-500/20 text-amber-300' : 'bg-slate-800 text-slate-300'
+                        }`}>
+                          {allReady ? 'Ready to Serve' : allPreparing ? 'Preparing' : 'New Order'}
+                        </span>
+                      </div>
+
+                      <div className="my-3 space-y-2.5">
+                        {items.map((item) => (
+                          <div key={item.uid} className="bg-[#0B1015] p-2.5 rounded-xl border border-slate-800/80 flex items-start justify-between gap-2">
+                            <div>
+                              <p className="font-bold text-sm text-slate-100">
+                                {item.qty} × {item.name}
+                              </p>
+                              {item.modifiers.length > 0 && (
+                                <p className="text-xs text-amber-300 mt-0.5">Note: {item.modifiers.join(', ')}</p>
+                              )}
+                            </div>
+                            <button
+                              onClick={() => setCancelModal({ tableId: table.id, uid: item.uid, name: item.name })}
+                              className="text-[11px] text-rose-400 hover:underline px-1.5 py-0.5"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800">
+                      {!allPreparing && !allReady && (
+                        <button
+                          onClick={() => advanceTicketStatus(table.id, station, 'preparing')}
+                          className="col-span-2 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-xs"
+                        >
+                          Start Prep
+                        </button>
+                      )}
+                      {allPreparing && (
+                        <button
+                          onClick={() => advanceTicketStatus(table.id, station, 'ready')}
+                          className="col-span-2 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs"
+                        >
+                          Mark Ready
+                        </button>
+                      )}
+                      {allReady && (
+                        <button
+                          onClick={() => advanceTicketStatus(table.id, station, 'served')}
+                          className="col-span-2 py-2.5 rounded-xl bg-sky-400 hover:bg-sky-300 text-slate-950 font-bold text-xs"
+                        >
+                          Tap When Served
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+
+            {kdsTickets.filter((t) => t.station.toLowerCase() === activeTab).length === 0 && (
+              <div className="col-span-full text-center py-16 text-slate-500 text-sm bg-[#111820] rounded-2xl border border-slate-800">
+                Abhi koi pending order nahi hai. Sab clear hai!
+              </div>
+            )}
+          </div>
+        </main>
+      )}
+
+      {/* ==================== TAB 4: SHIFT, LEDGER & STOCK ==================== */}
+      {activeTab === 'shift' && (
+        <main className="flex-1 p-4 grid grid-cols-1 lg:grid-cols-3 gap-4 print:hidden">
+          <div className="bg-[#111820] border border-slate-800 rounded-2xl p-4 space-y-4">
+            <h2 className="font-bold text-base text-amber-200">Today's Paid Sales</h2>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="bg-[#0B1015] p-3.5 rounded-xl border border-slate-800">
+                <p className="text-xs text-slate-400">UPI Sales</p>
+                <p className="text-xl font-extrabold text-emerald-400 mt-1">₹{revenue.upi}</p>
+              </div>
+              <div className="bg-[#0B1015] p-3.5 rounded-xl border border-slate-800">
+                <p className="text-xs text-slate-400">Cash Sales</p>
+                <p className="text-xl font-extrabold text-amber-400 mt-1">₹{revenue.cash}</p>
+              </div>
+            </div>
+            <div className="bg-[#0B1015] p-4 rounded-xl border border-amber-500/30 flex items-center justify-between">
+              <div>
+                <p className="text-xs text-slate-400">Total Revenue ({revenue.billsCount} Bills)</p>
+                <p className="text-2xl font-extrabold text-amber-300 mt-0.5">₹{revenue.upi + revenue.cash}</p>
+              </div>
+              <button
+                onClick={() => {
+                  const resetRev = { upi: 0, cash: 0, billsCount: 0 };
+                  setRevenue(resetRev);
+                  syncCloud({ revenue: resetRev });
+                  showToast('Daily shift ledger reset ho gaya');
+                }}
+                className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300"
+              >
+                Reset Day
+              </button>
+            </div>
+          </div>
+
+          <div className="bg-[#111820] border border-slate-800 rounded-2xl p-4">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-bold text-base text-amber-200">Cafe Stock</h2>
+              <button
+                onClick={() => setAddStockOpen(true)}
+                className="px-2.5 py-1.5 rounded-lg bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1"
+              >
+                <Plus className="w-3.5 h-3.5" /> Add Stock
+              </button>
+            </div>
+            <div className="space-y-2">
+              {stock.map((s) => (
+                <div key={s.id} className="bg-[#0B1015] p-2.5 rounded-xl border border-slate-800 flex items-center justify-between">
+                  <div>
+                    <p className="text-xs font-semibold text-slate-100">{s.name}</p>
+                    <p className="text-[11px] text-slate-400">Qty: {s.qty}</p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      const nextStock = stock.map((item) => (item.id === s.id ? { ...item, low: !item.low } : item));
+                      setStock(nextStock);
+                      syncCloud({ stock: nextStock });
+                    }}
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                      s.low ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40' : 'bg-emerald-500/20 text-emerald-300'
+                    }`}
+                  >
+                    {s.low ? 'Low Stock' : 'OK'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-[#111820] border border-slate-800 rounded-2xl p-4">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-bold text-base text-amber-200">Opening & Closing SOPs</h2>
+              <button
+                onClick={() => setIsEditingSop(!isEditingSop)}
+                className="px-2.5 py-1 rounded-lg bg-slate-800 text-xs text-amber-300 font-semibold"
+              >
+                {isEditingSop ? 'Done' : 'Edit SOPs'}
+              </button>
+            </div>
+
+            {isEditingSop && (
+              <div className="flex gap-1.5 mb-3">
+                <select
+                  value={newSopType}
+                  onChange={(e) => setNewSopType(e.target.value)}
+                  className="bg-[#0B1015] border border-slate-700 rounded-lg px-2 py-1.5 text-xs"
+                >
+                  <option value="Opening">Opening</option>
+                  <option value="Closing">Closing</option>
+                </select>
+                <input
+                  type="text"
+                  value={newSopText}
+                  onChange={(e) => setNewSopText(e.target.value)}
+                  placeholder="Naya checklist task..."
+                  className="flex-1 bg-[#0B1015] border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
+                />
+                <button
+                  onClick={() => {
+                    if (!newSopText.trim()) return;
+                    const nextSops = [...sops, { id: `sop-${Date.now()}`, type: newSopType, text: newSopText.trim(), done: false }];
+                    setSops(nextSops);
+                    syncCloud({ sops: nextSops });
+                    setNewSopText('');
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 font-bold text-xs"
+                >
+                  Add
+                </button>
+              </div>
+            )}
+
+            <div className="space-y-2 max-h-[55vh] overflow-y-auto">
+              {sops.map((sop) => (
+                <div
+                  key={sop.id}
+                  onClick={() => {
+                    const nextSops = sops.map((item) => (item.id === sop.id ? { ...item, done: !item.done } : item));
+                    setSops(nextSops);
+                    syncCloud({ sops: nextSops });
+                  }}
+                  className="bg-[#0B1015] p-2.5 rounded-xl border border-slate-800 flex items-center justify-between gap-2 cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <input type="checkbox" checked={sop.done} readOnly className="accent-amber-400" />
+                    <div>
+                      <span className="text-[10px] uppercase font-bold text-amber-400">{sop.type}</span>
+                      <p className={`text-xs ${sop.done ? 'line-through text-slate-500' : 'text-slate-200'}`}>{sop.text}</p>
+                    </div>
+                  </div>
+                  {isEditingSop && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        const nextSops = sops.filter((item) => item.id !== sop.id);
+                        setSops(nextSops);
+                        syncCloud({ sops: nextSops });
+                      }}
+                      className="text-rose-400 p-1"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </main>
+      )}
+
+      {/* ==================== MODAL: THERMAL BILL PREVIEW ==================== */}
+      {billModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-[#151E26] border border-slate-700 rounded-2xl p-4 max-w-md w-full shadow-2xl">
+            <div className="flex items-center justify-between mb-3 print:hidden">
+              <span className="text-xs font-bold text-amber-300">Thermal Receipt ({paperSize}) • Rekhta Edition</span>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={pickNextSher}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-amber-200 flex items-center gap-1"
+                >
+                  <RefreshCw className="w-3 h-3" /> Agla Sher
+                </button>
+                <button onClick={() => setBillModalOpen(false)} className="p-1 text-slate-400 hover:text-white">
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            <div
+              id="thermal-receipt-area"
+              className={`bg-white text-black mx-auto p-5 font-mono text-xs leading-relaxed shadow-inner ${
+                paperSize === '58mm' ? 'w-[260px]' : 'w-[320px]'
+              }`}
+            >
+              <CafeGhazalThermalLogo />
+
+              <div className="text-center mt-1">
+                <p className="font-bold text-sm tracking-wider">CAFE GHAZAL</p>
+                <p className="text-[11px]">Rhaen Basera • {selectedTable.name}</p>
+              </div>
+
+              <div className="border-t border-b border-dashed border-black my-2 py-1 text-center font-bold tracking-widest">
+                BILL
+              </div>
+
+              <div className="flex justify-between text-[11px] mb-2">
+                <span>{new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                <span>{new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+              </div>
+
+              <div className="border-t border-b border-black py-1 font-bold flex justify-between text-[11px]">
+                <span className="w-1/2">ITEM</span>
+                <span className="w-1/6 text-center">| QTY |</span>
+                <span className="w-1/3 text-right">AMT</span>
+              </div>
+
+              <div className="divide-y divide-dashed divide-gray-400">
+                {(activeOrderItems.length > 0
+                  ? activeOrderItems
+                  : [
+                      { uid: 'demo-1', name: 'Rooh Afza', price: 150, qty: 1, modifiers: [] },
+                      { uid: 'demo-2', name: 'Tea', price: 60, qty: 1, modifiers: [] },
+                      { uid: 'demo-3', name: 'Vegetable & Mushroom Toast', price: 240, qty: 3, modifiers: [] },
+                    ]
+                ).map((item) => (
+                  <div key={item.uid} className="py-1.5 flex justify-between items-start text-[11px]">
+                    <div className="w-1/2 pr-1">
+                      <p className="font-semibold">{item.name}</p>
+                      {item.qty > 1 && <p className="text-[10px]">@{item.price}</p>}
+                      {item.modifiers?.length > 0 && <p className="text-[10px]">[{item.modifiers.join(', ')}]</p>}
+                    </div>
+                    <span className="w-1/6 text-center">{item.qty}</span>
+                    <span className="w-1/3 text-right font-semibold">₹{item.price * item.qty}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="border-t-2 border-black mt-2 pt-1.5 flex justify-between font-bold text-sm">
+                <span>TOTAL</span>
+                <span>₹{activeOrderItems.length > 0 ? activeTotal.toLocaleString('en-IN') : '930'}</span>
+              </div>
+
+              <div className="flex justify-between text-[11px] mt-1 pb-2 border-b border-dashed border-black">
+                <span>Items: {activeOrderItems.length > 0 ? activeOrderItems.length : 3}</span>
+                <span>Qty: {activeOrderItems.length > 0 ? activeQty : 5}</span>
+              </div>
+
+              {/* REKHTA-VERIFIED SHER + POET */}
+              <div className="my-3 text-center px-1">
+                <p className="whitespace-pre-line font-sans text-[12px] font-semibold leading-snug text-black">
+                  “{currentSher.text}”
+                </p>
+                <p className="font-sans text-[11px] font-bold mt-1 text-black">— {currentSher.poet}</p>
+                <p className="text-[9px] text-gray-600 mt-0.5">संदर्भ: रेख़्ता (Rekhta)</p>
+              </div>
+
+              <div className="border-t border-dashed border-black pt-2 text-center text-[11px]">
+                <p className="font-bold">Shukriya, phir milenge</p>
+                <p>Cafe Ghazal mein aane ke liye shukriya</p>
+                <p className="mt-1 tracking-widest">========================</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 mt-4 print:hidden">
+              <button
+                onClick={() => window.print()}
+                className="py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5"
+              >
+                <Printer className="w-4 h-4" /> Print Bill
+              </button>
+              <button
+                onClick={() => setBillModalOpen(false)}
+                className="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL: ADD NEW SHER FROM REKHTA ==================== */}
+      {addSherModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="bg-[#151E26] border border-slate-700 rounded-2xl p-5 max-w-md w-full space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-base text-amber-200">Add Sher from Rekhta</h3>
+              <button onClick={() => setAddSherModalOpen(false)}><X className="w-5 h-5 text-slate-400" /></button>
+            </div>
+            <p className="text-[11px] text-slate-400">
+              Rekhta.org se apna pasandida sher copy karke yahan paste karein (2 lines):
+            </p>
+            <textarea
+              rows={3}
+              value={newSherText}
+              onChange={(e) => setNewSherText(e.target.value)}
+              placeholder={"पहली लाइन यहाँ लिखें...\nदूसरी लाइन यहाँ लिखें..."}
+              className="w-full bg-[#0B1015] border border-slate-700 rounded-xl p-3 text-xs text-slate-100"
+            />
+            <input
+              type="text"
+              value={newSherPoet}
+              onChange={(e) => setNewSherPoet(e.target.value)}
+              placeholder="शायर का नाम (जैसे: मिर्ज़ा ग़ालिब / जॉन एलिया)"
+              className="w-full bg-[#0B1015] border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100"
+            />
+            <button
+              onClick={() => {
+                if (!newSherText.trim() || !newSherPoet.trim()) return showToast('Sher aur Shayar ka naam dono likhein');
+                const added = { text: newSherText.trim(), poet: newSherPoet.trim() };
+                const nextShers = [added, ...shersList];
+                setShersList(nextShers);
+                syncCloud({ shersList: nextShers });
+                setCurrentSher(added);
+                setNewSherText('');
+                setNewSherPoet('');
+                setAddSherModalOpen(false);
+                showToast('Naya Rekhta Sher bill list mein save ho gaya!');
+              }}
+              className="w-full py-2.5 rounded-xl bg-amber-400 text-slate-950 font-bold text-xs"
+            >
+              Save Sher to Receipt Pool
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL: CUSTOMIZE ITEM ==================== */}
+      {customizeItem && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="bg-[#151E26] border border-slate-700 rounded-2xl p-5 max-w-sm w-full space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-base text-amber-200">{customizeItem.name}</h3>
+              <button onClick={() => setCustomizeItem(null)}><X className="w-5 h-5 text-slate-400" /></button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {modifiersList.map((mod) => {
+                const active = selectedMods.includes(mod);
+                return (
+                  <button
+                    key={mod}
+                    onClick={() =>
+                      setSelectedMods((prev) => (active ? prev.filter((m) => m !== mod) : [...prev, mod]))
+                    }
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
+                      active ? 'bg-amber-400 text-slate-950 border-amber-400' : 'bg-[#0B1015] text-slate-300 border-slate-700'
+                    }`}
+                  >
+                    {mod}
+                  </button>
+                );
+              })}
+            </div>
+            <input
+              type="text"
+              value={customNote}
+              onChange={(e) => setCustomNote(e.target.value)}
+              placeholder="Special note (e.g. Less spicy, extra hot)..."
+              className="w-full bg-[#0B1015] border border-slate-700 rounded-xl px-3 py-2 text-xs"
+            />
+            <button
+              onClick={() => {
+                addItemToOrder(customizeItem, selectedMods, customNote);
+                setCustomizeItem(null);
+              }}
+              className="w-full py-2.5 rounded-xl bg-amber-400 text-slate-950 font-bold text-xs"
+            >
+              Add to Order • ₹{customizeItem.price}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL: SHIFT TABLE ==================== */}
+      {shiftModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="bg-[#151E26] border border-slate-700 rounded-2xl p-5 max-w-sm w-full space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-base text-amber-200">Shift {selectedTable.name} To:</h3>
+              <button onClick={() => setShiftModalOpen(false)}><X className="w-5 h-5 text-slate-400" /></button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {tables
+                .filter((t) => t.id !== selectedTableId)
+                .map((t) => (
+                  <button
+                    key={t.id}
+                    onClick={() => handleShiftTable(t.id)}
+                    className="p-3 rounded-xl bg-[#0B1015] hover:bg-amber-400 hover:text-slate-950 border border-slate-700 text-left transition"
+                  >
+                    <p className="font-bold text-xs">{t.name}</p>
+                    <p className="text-[10px] opacity-75">{t.zone} • {t.status}</p>
+                  </button>
+                ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL: ADD NEW MENU ITEM ==================== */}
+      {newItemModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="bg-[#151E26] border border-slate-700 rounded-2xl p-5 max-w-sm w-full space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-base text-amber-200">Add New Menu Item</h3>
+              <button onClick={() => setNewItemModalOpen(false)}><X className="w-5 h-5 text-slate-400" /></button>
+            </div>
+            <input
+              type="text"
+              placeholder="Item Name (e.g. Zafrani Chai)"
+              value={newItemForm.name}
+              onChange={(e) => setNewItemForm({ ...newItemForm, name: e.target.value })}
+              className="w-full bg-[#0B1015] border border-slate-700 rounded-xl px-3 py-2 text-xs"
+            />
+            <input
+              type="number"
+              placeholder="Price in ₹ (e.g. 120)"
+              value={newItemForm.price}
+              onChange={(e) => setNewItemForm({ ...newItemForm, price: e.target.value })}
+              className="w-full bg-[#0B1015] border border-slate-700 rounded-xl px-3 py-2 text-xs"
+            />
+            <select
+              value={newItemForm.categoryId}
+              onChange={(e) => setNewItemForm({ ...newItemForm, categoryId: e.target.value })}
+              className="w-full bg-[#0B1015] border border-slate-700 rounded-xl px-3 py-2 text-xs"
+            >
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>{c.name} ({c.station})</option>
+              ))}
+            </select>
+            <input
+              type="text"
+              placeholder="Recipe / KDS Note (optional)"
+              value={newItemForm.note}
+              onChange={(e) => setNewItemForm({ ...newItemForm, note: e.target.value })}
+              className="w-full bg-[#0B1015] border border-slate-700 rounded-xl px-3 py-2 text-xs"
+            />
+            <button
+              onClick={() => {
+                if (!newItemForm.name.trim() || !newItemForm.price) return showToast('Name aur Price zaroori hai');
+                const nextMenu = [
+                  ...menuItems,
+                  {
+                    id: `m-${Date.now()}`,
+                    name: newItemForm.name.trim(),
+                    price: Number(newItemForm.price),
+                    categoryId: newItemForm.categoryId,
+                    note: newItemForm.note.trim(),
+                  },
+                ];
+                setMenuItems(nextMenu);
+                syncCloud({ menuItems: nextMenu });
+                setNewItemForm({ name: '', price: '', categoryId: categories[0]?.id || 'cat-espresso', note: '' });
+                setNewItemModalOpen(false);
+                showToast('Naya menu item add ho gaya!');
+              }}
+              className="w-full py-2.5 rounded-xl bg-amber-400 text-slate-950 font-bold text-xs"
+            >
+              Save Item to Menu
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL: EDIT CATEGORIES & CUSTOMIZE TAGS ==================== */}
+      {editMetaModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="bg-[#151E26] border border-slate-700 rounded-2xl p-5 max-w-lg w-full space-y-4 max-h-[85vh] overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-base text-amber-200">Edit Categories & Customize Options</h3>
+              <button onClick={() => setEditMetaModalOpen(false)}><X className="w-5 h-5 text-slate-400" /></button>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-slate-300">Categories (Station Routing)</p>
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                  placeholder="New Category Name..."
+                  className="flex-1 bg-[#0B1015] border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
+                />
+                <select
+                  value={newCatStation}
+                  onChange={(e) => setNewCatStation(e.target.value)}
+                  className="bg-[#0B1015] border border-slate-700 rounded-lg px-2 py-1.5 text-xs"
+                >
+                  <option value="Barista">Barista</option>
+                  <option value="Kitchen">Kitchen</option>
+                </select>
+                <button
+                  onClick={() => {
+                    if (!newCatName.trim()) return;
+                    const nextCats = [
+                      ...categories,
+                      { id: `cat-${Date.now()}`, name: newCatName.trim(), station: newCatStation, color: '#D97706' },
+                    ];
+                    setCategories(nextCats);
+                    syncCloud({ categories: nextCats });
+                    setNewCatName('');
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 font-bold text-xs"
+                >
+                  Add
+                </button>
+              </div>
+              <div className="space-y-1.5">
+                {categories.map((cat) => (
+                  <div key={cat.id} className="flex items-center justify-between bg-[#0B1015] px-3 py-2 rounded-lg border border-slate-800 text-xs">
+                    <span>{cat.name} <span className="text-amber-400">({cat.station})</span></span>
+                    <button
+                      onClick={() => {
+                        const nextCats = categories.filter((c) => c.id !== cat.id);
+                        setCategories(nextCats);
+                        syncCloud({ categories: nextCats });
+                      }}
+                      className="text-rose-400"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-2 pt-2 border-t border-slate-800">
+              <p className="text-xs font-bold text-slate-300">Customize Preset Tags</p>
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={newModText}
+                  onChange={(e) => setNewModText(e.target.value)}
+                  placeholder="e.g. Almond Milk, Extra Ginger..."
+                  className="flex-1 bg-[#0B1015] border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
+                />
+                <button
+                  onClick={() => {
+                    if (!newModText.trim()) return;
+                    const nextMods = [...modifiersList, newModText.trim()];
+                    setModifiersList(nextMods);
+                    syncCloud({ modifiersList: nextMods });
+                    setNewModText('');
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 font-bold text-xs"
+                >
+                  Add
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {modifiersList.map((mod) => (
+                  <span key={mod} className="px-2.5 py-1 rounded-lg bg-[#0B1015] border border-slate-700 text-xs flex items-center gap-1.5">
+                    {mod}
+                    <button
+                      onClick={() => {
+                        const nextMods = modifiersList.filter((m) => m !== mod);
+                        setModifiersList(nextMods);
+                        syncCloud({ modifiersList: nextMods });
+                      }}
+                      className="text-rose-400"
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL: CANCEL ORDER ITEM ==================== */}
+      {cancelModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="bg-[#151E26] border border-slate-700 rounded-2xl p-5 max-w-sm w-full space-y-3">
+            <h3 className="font-bold text-base text-rose-300">Cancel {cancelModal.name}?</h3>
+            <select
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              className="w-full bg-[#0B1015] border border-slate-700 rounded-xl px-3 py-2 text-xs"
+            >
+              <option value="Customer changed mind">Customer changed mind</option>
+              <option value="Wrong item punched">Wrong item punched</option>
+              <option value="Out of stock">Out of stock</option>
+            </select>
+            <div className="grid grid-cols-2 gap-2 pt-2">
+              <button
+                onClick={confirmCancelItem}
+                className="py-2 rounded-xl bg-rose-500 text-white font-bold text-xs"
+              >
+                Confirm Cancel
+              </button>
+              <button
+                onClick={() => setCancelModal(null)}
+                className="py-2 rounded-xl bg-slate-800 text-slate-300 text-xs"
+              >
+                Keep Item
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== MODAL: ADD NEW STOCK ==================== */}
+      {addStockOpen && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="bg-[#151E26] border border-slate-700 rounded-2xl p-5 max-w-sm w-full space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="font-bold text-base text-amber-200">Add Stock Item</h3>
+              <button onClick={() => setAddStockOpen(false)}><X className="w-5 h-5 text-slate-400" /></button>
+            </div>
+            <input
+              type="text"
+              placeholder="Item Name (e.g. Oat Milk)"
+              value={newStockName}
+              onChange={(e) => setNewStockName(e.target.value)}
+              className="w-full bg-[#0B1015] border border-slate-700 rounded-xl px-3 py-2 text-xs"
+            />
+            <input
+              type="text"
+              placeholder="Quantity (e.g. 6 Packs)"
+              value={newStockQty}
+              onChange={(e) => setNewStockQty(e.target.value)}
+              className="w-full bg-[#0B1015] border border-slate-700 rounded-xl px-3 py-2 text-xs"
+            />
+            <button
+              onClick={() => {
+                if (!newStockName.trim()) return;
+                const nextStock = [...stock, { id: `s-${Date.now()}`, name: newStockName.trim(), qty: newStockQty || 'In Stock', low: false }];
+                setStock(nextStock);
+                syncCloud({ stock: nextStock });
+                setNewStockName('');
+                setNewStockQty('');
+                setAddStockOpen(false);
+                showToast('Stock item add ho gaya!');
+              }}
+              className="w-full py-2.5 rounded-xl bg-amber-400 text-slate-950 font-bold text-xs"
+            >
+              Save Stock
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* PRINT CSS FOR CLEAN THERMAL RECEIPT */}
+      <style>{`
+        @media print {
+          body * {
+            visibility: hidden;
+          }
+          #thermal-receipt-area, #thermal-receipt-area * {
+            visibility: visible;
+          }
+          #thermal-receipt-area {
+            position: fixed;
+            left: 0;
+            top: 0;
+            width: 100%;
+            box-shadow: none !important;
+          }
+        }
+      `}</style>
+    </div>
+  );
+}

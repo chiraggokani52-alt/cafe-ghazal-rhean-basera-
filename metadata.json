@@ -1,0 +1,6 @@
+{
+  "name": "Cafe Ghazal",
+  "description": "Cafe Ghazal OS — Specialty Coffee POS, Barista & Kitchen KDS, Rekhta Sher Receipts, Shift & Stock Ledger, and Gemini AI Studio.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

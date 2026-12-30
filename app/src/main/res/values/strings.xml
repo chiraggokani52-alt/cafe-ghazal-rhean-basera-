@@ -1,0 +1,21 @@
+<resources>
+    <string name="app_name">Cafe Ghazal</string>
+    <string name="cafe_tagline">Rhaen Basera • Specialty Coffee &amp; Poetry</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="sign_in_subtitle">Sync Counter POS, Barista &amp; Kitchen KDS, Rekhta Sher receipts, and Gemini AI Studio across devices.</string>
+    <string name="sign_out">Sign Out</string>
+    <string name="nav_pos">POS</string>
+    <string name="nav_barista">Barista</string>
+    <string name="nav_kitchen">Kitchen</string>
+    <string name="nav_shift">Shift</string>
+    <string name="nav_ai">AI Studio</string>
+    <string name="lock_counter_title">CAFE GHAZAL OS</string>
+    <string name="lock_counter_subtitle">Counter Locked • Enter Staff PIN (Default: 1234)</string>
+    <string name="unlock_counter">Unlock Counter</string>
+    <string name="cd_cafe_logo">Cafe Ghazal Emblem</string>
+    <string name="cd_lock_counter">Lock Counter</string>
+    <string name="cd_add_sher">Add Rekhta Sher</string>
+    <string name="cd_paper_size">Toggle Thermal Paper Roll Width</string>
+    <string name="cd_send_message">Send message</string>
+    <string name="cd_generated_art">AI generated cafe artwork</string>
+</resources>

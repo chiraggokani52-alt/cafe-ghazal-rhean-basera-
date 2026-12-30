@@ -1,0 +1,153 @@
+{
+  "entities": {
+    "CafeTable": {
+      "title": "Cafe Table",
+      "description": "A seating table or studio in Cafe Ghazal.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Table display name (e.g., I-01, O-01, OS-01)." },
+        "zone": { "type": "string", "enum": ["I", "O", "OS"], "description": "Floor zone." },
+        "status": { "type": "string", "enum": ["vacant", "occupied"], "description": "Current occupancy status." },
+        "paid": { "type": "boolean", "description": "True if order is settled while guests remain seated." },
+        "guestNote": { "type": "string", "description": "Optional note about guests seated at the table." },
+        "sortOrder": { "type": "integer", "description": "Display ordering index." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["name", "zone", "status", "paid", "guestNote", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "OrderLineItem": {
+      "title": "Order Line Item",
+      "description": "An active or KDS-tracked item ordered for a specific cafe table.",
+      "type": "object",
+      "properties": {
+        "tableId": { "type": "string", "description": "Target table document ID." },
+        "menuItemId": { "type": "string", "description": "Reference menu item ID." },
+        "name": { "type": "string", "description": "Menu item name." },
+        "price": { "type": "integer", "description": "Unit price in INR." },
+        "qty": { "type": "integer", "description": "Ordered quantity." },
+        "station": { "type": "string", "enum": ["Barista", "Kitchen"], "description": "KDS preparation station." },
+        "modifiers": { "type": "array", "description": "Bounded list of customization tags and notes." },
+        "status": { "type": "string", "enum": ["pending", "preparing", "ready", "served"], "description": "KDS progression status." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["tableId", "menuItemId", "name", "price", "qty", "station", "modifiers", "status", "createdAt", "updatedAt"]
+    },
+    "MenuCategory": {
+      "title": "Menu Category",
+      "description": "Menu category with KDS station routing.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Category display name." },
+        "station": { "type": "string", "enum": ["Barista", "Kitchen"], "description": "Target KDS station." },
+        "colorHex": { "type": "string", "description": "Accent color hex string." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["name", "station", "colorHex", "createdAt", "updatedAt"]
+    },
+    "MenuItem": {
+      "title": "Menu Item",
+      "description": "Coffee, mocktail, or kitchen item on the Cafe Ghazal menu.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Item title." },
+        "price": { "type": "integer", "description": "Price in INR." },
+        "categoryId": { "type": "string", "description": "Parent category ID." },
+        "note": { "type": "string", "description": "Recipe or KDS preparation note." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["name", "price", "categoryId", "note", "createdAt", "updatedAt"]
+    },
+    "StockItem": {
+      "title": "Stock Item",
+      "description": "Cafe inventory supply item.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Ingredient or supply name." },
+        "qty": { "type": "string", "description": "Human-readable quantity label." },
+        "lowStock": { "type": "boolean", "description": "Whether supply is flagged low." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["name", "qty", "lowStock", "createdAt", "updatedAt"]
+    },
+    "SopItem": {
+      "title": "SOP Checklist Item",
+      "description": "Opening or closing standard operating procedure task.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["Opening", "Closing"], "description": "Shift phase." },
+        "text": { "type": "string", "description": "Checklist task instruction." },
+        "completed": { "type": "boolean", "description": "Completion state." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["type", "text", "completed", "createdAt", "updatedAt"]
+    },
+    "CustomSher": {
+      "title": "Custom Rekhta Sher",
+      "description": "User-curated Urdu/Hindi couplet for thermal receipts.",
+      "type": "object",
+      "properties": {
+        "text": { "type": "string", "description": "Two-line couplet text." },
+        "poet": { "type": "string", "description": "Poet attribution." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["text", "poet", "createdAt", "updatedAt"]
+    },
+    "PosMetaConfig": {
+      "title": "POS Meta & Daily Ledger",
+      "description": "Daily UPI/Cash sales ledger, thermal roll preference, and modifier presets.",
+      "type": "object",
+      "properties": {
+        "upiSales": { "type": "integer", "description": "Total UPI sales today in INR." },
+        "cashSales": { "type": "integer", "description": "Total cash sales today in INR." },
+        "billsCount": { "type": "integer", "description": "Count of settled bills today." },
+        "paperSize": { "type": "string", "enum": ["80mm", "58mm"], "description": "Thermal receipt roll width." },
+        "modifiers": { "type": "array", "description": "Bounded list of preset modifier tags." },
+        "seeded": { "type": "boolean", "description": "Whether initial Cafe Ghazal dataset was seeded." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["upiSales", "cashSales", "billsCount", "paperSize", "modifiers", "seeded", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/tables/{tableId}": {
+      "schema": { "$ref": "#/entities/CafeTable" },
+      "description": "User-scoped Cafe Ghazal floor tables and studio rooms."
+    },
+    "/users/{userId}/orderItems/{itemId}": {
+      "schema": { "$ref": "#/entities/OrderLineItem" },
+      "description": "User-scoped running order line items synced across Counter, Barista, and Kitchen KDS."
+    },
+    "/users/{userId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/MenuCategory" },
+      "description": "User-scoped menu categories and KDS station routing."
+    },
+    "/users/{userId}/menuItems/{menuItemId}": {
+      "schema": { "$ref": "#/entities/MenuItem" },
+      "description": "User-scoped Cafe Ghazal menu catalog."
+    },
+    "/users/{userId}/stockItems/{stockId}": {
+      "schema": { "$ref": "#/entities/StockItem" },
+      "description": "User-scoped cafe inventory stock tracker."
+    },
+    "/users/{userId}/sops/{sopId}": {
+      "schema": { "$ref": "#/entities/SopItem" },
+      "description": "User-scoped opening and closing shift SOP checklist."
+    },
+    "/users/{userId}/shers/{sherId}": {
+      "schema": { "$ref": "#/entities/CustomSher" },
+      "description": "User-scoped custom Rekhta shers added to the receipt pool."
+    },
+    "/users/{userId}/meta/{metaId}": {
+      "schema": { "$ref": "#/entities/PosMetaConfig" },
+      "description": "User-scoped POS configuration, modifier presets, and daily revenue ledger."
+    }
+  }
+}
